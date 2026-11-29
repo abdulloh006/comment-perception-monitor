@@ -2,12 +2,18 @@
 
 For every (task, language) pair, MODEL_CANDIDATES lists models in order of
 preference. The first one that is available is used:
-  - a folder under models/ means your own fine-tuned model (copied from Drive);
-  - a Hugging Face ID means a ready-made model, downloaded on first use.
+  - "models/<name>": our own fine-tuned model, copied into the models/ folder;
+  - "env:<VAR>":     a Hugging Face model ID taken from an environment variable,
+                     e.g. TOXICITY_EN_MODEL=<user>/distilbert-v2-fair-toxicity;
+  - anything else:   a ready-made public model, used only as a fallback.
 
-So the dashboard works today with ready-made models, and switches to your own
-models automatically as soon as you put them into models/.
+The English toxicity model of this project is DistilBERT v2 (distillation from a
+bias-aware teacher + identity-balanced data, see notebooks/03_train_models.ipynb).
+When it is not available the app falls back to the Detoxify reference model and
+says so (see is_reference_model).
 """
+
+import os
 
 from functools import lru_cache
 from pathlib import Path
@@ -23,13 +29,22 @@ from src.preprocess import clean_text, detect_language
 ROOT = Path(__file__).resolve().parents[1]
 
 MODEL_CANDIDATES = {
-    ("toxicity", "en"): ["models/toxicity-en", "unitary/unbiased-toxic-roberta"],
+    ("toxicity", "en"): ["models/toxicity-en", "env:TOXICITY_EN_MODEL", "unitary/unbiased-toxic-roberta"],
     ("toxicity", "ko"): ["models/toxicity-ko"],
     ("sentiment", "en"): ["models/sentiment-en", "cardiffnlp/twitter-roberta-base-sentiment-latest"],
     ("sentiment", "ko"): ["models/sentiment-ko", "cardiffnlp/twitter-xlm-roberta-base-sentiment"],
 }
 
-TOXICITY_THRESHOLD = 0.5
+# Public models used only as fallbacks or benchmarks, never as "our" model.
+REFERENCE_MODELS = {
+    "unitary/unbiased-toxic-roberta",
+    "cardiffnlp/twitter-roberta-base-sentiment-latest",
+    "cardiffnlp/twitter-xlm-roberta-base-sentiment",
+}
+
+TOXICITY_THRESHOLD = 0.5  # used when a model does not store its own decision_threshold
+# Thresholds tuned on our Civil Comments validation set for public models (best F1).
+KNOWN_THRESHOLDS = {"unitary/unbiased-toxic-roberta": 0.70}
 MIXED_THRESHOLD = 0.3   # both positive and negative at least this high -> "mixed"
 MAX_LENGTH = 128        # tokens; long comments are cut
 
@@ -39,6 +54,8 @@ def _resolve(candidate):
     if candidate.startswith("models/"):
         path = ROOT / candidate
         return str(path) if (path / "config.json").exists() else None
+    if candidate.startswith("env:"):
+        return os.environ.get(candidate[4:]) or None
     return candidate
 
 
@@ -48,6 +65,11 @@ def resolve_model(task, lang):
         if resolved:
             return resolved
     return None
+
+
+def is_reference_model(name):
+    """True if `name` is a public fallback model rather than one we trained."""
+    return name in REFERENCE_MODELS
 
 
 class Classifier:
@@ -71,6 +93,9 @@ class Classifier:
         )
         if task == "toxicity":
             self.target_index = self._toxic_index(labels)
+            # Our models store the threshold chosen on the validation set in their config.
+            self.threshold = float(getattr(self.model.config, "decision_threshold", None)
+                                   or KNOWN_THRESHOLDS.get(name_or_path, TOXICITY_THRESHOLD))
         else:
             self.sentiment_order = self._sentiment_order(labels)
 
@@ -158,9 +183,10 @@ def sentiment_label(neg, neu, pos):
     return ("negative", "neutral", "positive")[int(np.argmax([neg, neu, pos]))]
 
 
-def analyze(df, toxicity_threshold=TOXICITY_THRESHOLD, progress=None):
+def analyze(df, toxicity_threshold=None, progress=None):
     """Add model outputs to a comments DataFrame (needs a "text" column).
 
+    toxicity_threshold=None uses each toxicity model's own tuned threshold.
     Returns (df, info). info maps "task/lang" to the model used, or None if no
     model exists yet for that pair (those rows get NaN). `progress` is an optional
     callback taking a float between 0 and 1.
@@ -172,7 +198,7 @@ def analyze(df, toxicity_threshold=TOXICITY_THRESHOLD, progress=None):
     for col in ("toxicity", "neg", "neu", "pos"):
         df[col] = np.nan
 
-    info = {}
+    info, thresholds = {}, {}
     jobs = [(task, lang) for lang in sorted(df["lang"].unique()) for task in ("toxicity", "sentiment")]
     for step, (task, lang) in enumerate(jobs):
         rows = df.index[df["lang"] == lang]
@@ -182,12 +208,14 @@ def analyze(df, toxicity_threshold=TOXICITY_THRESHOLD, progress=None):
             texts = df.loc[rows, "clean"].tolist()
             if task == "toxicity":
                 df.loc[rows, "toxicity"] = clf.toxicity(texts)
+                thresholds[lang] = toxicity_threshold if toxicity_threshold is not None else clf.threshold
             else:
                 df.loc[rows, ["neg", "neu", "pos"]] = clf.sentiment(texts)
         if progress:
             progress((step + 1) / len(jobs))
 
-    is_toxic = (df["toxicity"] >= toxicity_threshold).astype("boolean")
+    row_threshold = df["lang"].map(thresholds).astype(float)
+    is_toxic = (df["toxicity"] >= row_threshold).astype("boolean")
     is_toxic[df["toxicity"].isna()] = pd.NA   # no model for this language yet
     df["is_toxic"] = is_toxic
     df["sentiment"] = [
