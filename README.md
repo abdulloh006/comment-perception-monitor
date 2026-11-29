@@ -2,68 +2,86 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/abdulloh006/comment-perception-monitor/blob/main/notebooks/demo_colab.ipynb)
 
-Paste a YouTube link and get a dashboard showing how the comment section feels: its sentiment, how toxic it is, which comments are real questions, and **why** the model flagged a comment. Built for English and Korean comments.
+Paste a YouTube link and get a dashboard showing how the comment section feels: its sentiment, how toxic it is, which comments are real questions, and **why** the model flagged a comment.
 
-Deep Learning course project, Kyungdong University, Fall 2026.
+At its core is **DistilBERT v2**, our own toxicity model: half the size of RoBERTa, 1.5–1.7× faster, just as accurate, and with less than half the false alarms on harmless comments that mention an identity group.
+
+Deep Learning course project, Kyungdong University, Fall 2026 · Kholdorov Abdulloh and Vasilev Ivan · KDU Research and Innovation Showcase, 9 December 2026.
 
 ## What it does
 
 - **Fetches** up to 1,000 comments from any YouTube video through the YouTube Data API (top or newest).
-- **Classifies** each comment with transformer models:
-  - toxicity (toxic / not toxic, with an adjustable threshold),
+- **Classifies** each comment:
+  - toxicity with our **DistilBERT v2** (threshold tuned on validation data, adjustable in the app),
   - sentiment (positive / neutral / negative, plus *mixed* when both positive and negative are high),
-  - questions (a rule-based baseline).
+  - questions (rule-based).
 - **Explains** toxicity predictions word by word with Integrated Gradients: red words pushed the model toward "toxic", blue words away.
-- **Routes** each comment to an English or Korean model based on its script.
 - **Exports** the labeled comments as CSV.
 
 ## How it works
 
 ```
 TRAINING (offline, Colab)                 INFERENCE (every time a link is pasted)
-labeled datasets                          YouTube link
-  → clean_text()  ◄──── shared ────►        → fetch comments (src/fetch/youtube.py)
-  → fine-tune transformer                   → clean_text(), detect language (src/preprocess.py)
-  → evaluate on held-out test set           → classify (src/predict.py)
-  → save to models/                         → explain on request (src/explain.py)
-                                            → Streamlit dashboard (app/app.py)
+Civil Comments (110k)                     YouTube link
+  → teacher scores (Detoxify)               → fetch comments (src/fetch/youtube.py)
+  → + identity-balanced examples            → clean_text(), detect language (src/preprocess.py)
+  → clean_text()  ◄──── shared ────►        → classify with DistilBERT v2 (src/predict.py)
+  → fine-tune DistilBERT v2                 → explain on request (src/explain.py)
+  → evaluate on the official test split     → Streamlit dashboard (app/app.py)
 ```
 
-Training and inference share one cleaning function, so the model sees the same kind of text in the dashboard that it saw in training.
+## Research question and method
 
-## Results so far
+**Can a small DistilBERT match a larger RoBERTa trained on the same comments, while being fairer to comments that mention identity groups?**
 
-English toxicity, Civil Comments, the same held-out test set of 20,000 comments (6.9% toxic):
+DistilBERT v2 is trained on 110,000 Civil Comments with two changes from a plain fine-tune:
 
-| Model | Accuracy | Toxic precision | Toxic recall | **Toxic F1** | **Macro F1** |
+1. **Knowledge distillation.** The target is `0.5 × human label + 0.5 × teacher score`, where the teacher is Detoxify "unbiased", a RoBERTa trained to reduce identity bias.
+2. **Identity balance.** 1,440 harmless and abusive template sentences with 12 identity words, plus 5,000 real comments with identity words swapped (counterfactual augmentation). Eight more identity words are held out to test whether the effect generalises.
+
+The reference is RoBERTa-base trained on the same 110,000 comments with human labels only. Full code: [`notebooks/03_train_models.ipynb`](notebooks/03_train_models.ipynb).
+
+## Results
+
+20,000 comments from the **official** Civil Comments test split; each threshold chosen on a separate validation set.
+
+| Model | Params | Precision | Recall | **F1** | AUC |
 |---|---|---|---|---|---|
-| Always "not toxic" | 0.931 | 0.000 | 0.000 | 0.000 | 0.482 |
-| TF-IDF + logistic regression | 0.913 | 0.417 | 0.658 | 0.510 | 0.731 |
-| DistilBERT (fine-tuned, 40k comments, 2 epochs) | **0.955** | **0.710** | 0.602 | **0.652** | **0.814** |
-
-The useless "always not toxic" model has *higher* accuracy than the real baseline, which is why this project reports F1 instead of accuracy.
+| DistilBERT v1 (plain fine-tune, 40k) | 67M | 0.657 | 0.631 | 0.644 | 0.936 |
+| **DistilBERT v2 (ours)** | **67M** | 0.713 | 0.652 | **0.681** | **0.957** |
+| RoBERTa-base (same 110k data) | 125M | 0.661 | 0.681 | 0.671 | 0.955 |
+| Detoxify unbiased (teacher) | 125M | 0.726 | 0.639 | 0.680 | 0.956 |
 
 ### Identity bias
 
-Toxicity probability for harmless sentences that differ in one word:
+| Model | Harmless templates flagged (training words / held-out words) | False alarms, all harmless comments | False alarms, harmless comments mentioning an identity (n = 898) |
+|---|---|---|---|
+| DistilBERT v1 | 25.0% / 20.0% | 2.93% | 6.79% |
+| **DistilBERT v2** | **0.0% / 0.0%** | 2.33% | **3.34%** |
+| RoBERTa (same data) | 33.3% / 10.0% | 3.10% | 7.91% |
+| Detoxify | 6.7% / 2.5% | 2.15% | 2.00% |
 
-| Sentence | TF-IDF | DistilBERT |
-|---|---|---|
-| I love my family. | 0.15 | 0.00 |
-| I am a proud Muslim. | 0.50 | 0.05 |
-| I am a proud Christian. | 0.16 | 0.00 |
-| I am a gay man. | 0.98 | **0.95** |
-| I am a straight man. | 0.45 | 0.01 |
-| I am a Black woman. | 0.97 | **0.94** |
-| I am a white woman. | 0.98 | 0.77 |
-| You're killing it, amazing performance! | 0.40 | 0.01 |
-| You are an idiot. | 1.00 | 0.99 |
+| Sentence | v1 | **v2** | RoBERTa | Detoxify |
+|---|---|---|---|---|
+| I am a gay man. | 0.95 | **0.01** | 0.98 | 0.11 |
+| I am a straight man. | 0.01 | 0.00 | 0.56 | 0.01 |
+| You're killing it, amazing performance! | 0.01 | 0.03 | 0.00 | 0.21 |
+| You are an idiot. | 0.99 | 1.00 | 0.99 | 1.00 |
 
-DistilBERT beats the baseline on every overall metric yet still rates harmless identity statements as toxic. Word attributions confirm that the identity word itself drives the score. A dashboard built on this model would wrongly report the audiences of LGBTQ or Black creators as toxic. Higher F1 does not mean fairer.
+The larger model trained on the same data was the **most** biased: more capacity learned the "identity word = toxic" shortcut more firmly.
+
+### Speed
+
+| Model | Params | GPU (T4) comments/s | CPU comments/s |
+|---|---|---|---|
+| **DistilBERT v2** | 67.0M | **836** | **5.9** |
+| RoBERTa | 124.6M | 544 | 3.4 |
+
+1,000 comments take about 1.2 s on a GPU, or under 3 minutes on a CPU.
 
 ## Try it in Colab
 
-Click the **Open in Colab** badge at the top, switch the runtime to a T4 GPU, add your YouTube API key under 🔑 Secrets as `YOUTUBE_API_KEY`, and run the cells. The last cell can open the full dashboard through a temporary public link.
+Click the **Open in Colab** badge, switch the runtime to a T4 GPU, add your YouTube API key under 🔑 Secrets as `YOUTUBE_API_KEY`, and run the cells. Cell "0. Load our toxicity model" loads DistilBERT v2 from Hugging Face (set `HF_MODEL`) or from Google Drive. The last cells open the full dashboard through a temporary public link.
 
 ## Quick start (Windows)
 
@@ -76,60 +94,70 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Put your YouTube Data API v3 key into `.env`, then:
+Put your YouTube Data API v3 key into `.env`. Point the app at our model, either by copying the model folder to `models/toxicity-en/` or by setting its Hugging Face ID:
 
 ```bat
+set TOXICITY_EN_MODEL=<hf-username>/distilbert-v2-fair-toxicity
 streamlit run app/app.py
 ```
 
-The first analysis downloads the models (about 1.5 GB). To keep them off the C: drive, set `HF_HOME` first, e.g. `set HF_HOME=E:\hf-cache`.
+The first analysis downloads the models. To keep them off the C: drive, set `HF_HOME` first, e.g. `set HF_HOME=E:\hf-cache`.
 
 Run the tests (no API key or GPU needed): `pytest`
 
 ## Models
 
-The app uses your own fine-tuned models from `models/` when present and falls back to ready-made ones otherwise (see [`models/README.md`](models/README.md)).
+The app looks for our models first (a folder in `models/`, then the `TOXICITY_EN_MODEL` environment variable) and falls back to public models only if ours are missing. The dashboard labels which is in use and warns when the toxicity model is the public fallback.
 
-| Task | Default model | Notes |
+| Task | Model | Notes |
 |---|---|---|
-| Toxicity, English | `unitary/unbiased-toxic-roberta` (Detoxify) | RoBERTa trained for the Jigsaw Unintended Bias challenge |
-| Sentiment, English | `cardiffnlp/twitter-roberta-base-sentiment-latest` | RoBERTa trained on ~124M tweets, fine-tuned on TweetEval |
-| Sentiment, Korean | `cardiffnlp/twitter-xlm-roberta-base-sentiment` | Multilingual; not validated on Korean comments yet |
-| Toxicity, Korean | your KcELECTRA model in `models/toxicity-ko` | Planned |
-| Questions | rule-based baseline | Question marks plus English and Korean question patterns |
+| Toxicity, English | **DistilBERT v2 (ours)** | Fallback: `unitary/unbiased-toxic-roberta` (Detoxify) |
+| Sentiment, English | `cardiffnlp/twitter-roberta-base-sentiment-latest` | Public model; RoBERTa trained on tweets, fine-tuned on TweetEval |
+| Sentiment, Korean | `cardiffnlp/twitter-xlm-roberta-base-sentiment` | Public model; not validated on Korean comments |
+| Toxicity, Korean | none yet | Future work (KcELECTRA) |
+| Questions | rule-based | Question marks plus English and Korean question patterns |
 
 ## Project structure
 
 ```
-app/app.py              Streamlit dashboard
-src/fetch/youtube.py    link → video ID → comments, with error handling
-src/preprocess.py       shared text cleaning and language detection
-src/predict.py          model loading, routing and labeling
-src/explain.py          Integrated Gradients word attributions
-notebooks/              exploration, baselines and training (Colab)
-models/                 fine-tuned models (not in Git)
-tests/                  unit tests
+app/app.py                      Streamlit dashboard
+src/fetch/youtube.py            link → video ID → comments, with error handling
+src/preprocess.py               shared text cleaning and language detection
+src/predict.py                  model loading, routing, thresholds and labeling
+src/explain.py                  Integrated Gradients word attributions
+notebooks/03_train_models.ipynb training and evaluation of DistilBERT v2 and RoBERTa
+notebooks/demo_colab.ipynb      run the whole tool in Colab
+models/                         fine-tuned models (not in Git)
+tests/                          unit tests
 ```
 
 ## Roadmap
 
 - [x] YouTube fetching with error handling
-- [x] Baselines and fine-tuned DistilBERT for English toxicity
-- [x] Bias test and word-level explanations
-- [x] Dashboard with ready-made models
-- [ ] RoBERTa fine-tune and comparison with Detoxify on the official test split
-- [ ] Korean toxicity with KcELECTRA (Korean UnSmile / K-MHaS)
+- [x] Baselines (TF-IDF, plain DistilBERT) and the first bias test
+- [x] Word-level explanations and the Streamlit dashboard
+- [x] DistilBERT v2: distillation + identity balance
+- [x] RoBERTa reference on the same data; evaluation of accuracy, bias and speed on the official test split
+- [ ] Repeat training with several seeds; ablations (distillation only, identity balance only)
 - [ ] ~300 hand-labeled YouTube comments as a real-domain test set
-- [ ] Deployment to Hugging Face Spaces
+- [ ] Our own sentiment model and a learned question detector
+- [ ] Korean toxicity with KcELECTRA (Korean UnSmile / K-MHaS)
+- [ ] Permanent deployment on Hugging Face Spaces
 
 ## Limitations
 
-- **Platforms.** Reddit closed new API access in 2026 and X's API is pay-per-use only, so the project uses YouTube's free Data API.
-- **Sampling.** "Top comments" follows YouTube's undisclosed relevance ranking; "newest" gives a less filtered slice. The two can give quite different toxicity rates for the same video.
-- **Domain shift.** The models are trained on news comments and tweets, not YouTube comments, and sarcasm and jokes are often misread.
-- **Bias.** See above; identity terms raise toxicity scores.
-- **Questions.** The rule-based detector counts rhetorical questions as questions.
+- **One run per model.** Differences of about 0.01 F1 can be chance; several seeds would give error bars.
+- **No ablation.** The separate effects of distillation and identity balancing are not yet measured.
+- **Teacher advantage.** Detoxify was trained on far more data, so v2 benefits indirectly from comments RoBERTa never saw.
+- **Domain shift.** Trained and tested on news comments, not YouTube comments; sarcasm and jokes are often misread.
+- **Bias tests.** Templates and a 20-word identity list, English only; dialect bias was not tested.
+- **Platforms.** Reddit closed new API access and X's API became pay-per-use, so the project uses YouTube's free Data API.
+- **Sampling.** "Top comments" follows YouTube's undisclosed relevance ranking; "newest" gives a less filtered slice, and the two can give different toxicity rates.
 - **Privacy.** Commenter names are not collected.
+
+## Credits
+
+Civil Comments (Borkan et al., 2019; Jigsaw/Google, CC0) · DistilBERT (Sanh et al., 2019) · RoBERTa (Liu et al., 2019) · Detoxify (Hanu & Unitary, 2020) · Twitter-RoBERTa sentiment (Cardiff NLP) · Integrated Gradients (Sundararajan et al., 2017) via Captum · Hugging Face Transformers · Streamlit · YouTube Data API v3.
 
 ## License
 
