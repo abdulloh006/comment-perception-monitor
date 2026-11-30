@@ -70,6 +70,8 @@ The reference is RoBERTa-base trained on the same 110,000 comments with human la
 
 The larger model trained on the same data was the **most** biased: more capacity learned the "identity word = toxic" shortcut more firmly.
 
+**No over-correction:** on 60 *abusive* sentences with identity words (3 new templates, training and held-out words), v2 still flagged **100%** (mean score 0.99), the same as RoBERTa. It did not learn the opposite shortcut "identity word = harmless".
+
 ### Speed
 
 | Model | Params | GPU (T4) comments/s | CPU comments/s |
