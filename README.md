@@ -85,6 +85,10 @@ The larger model trained on the same data was the **most** biased: more capacity
 
 Click the **Open in Colab** badge, switch the runtime to a T4 GPU, add your YouTube API key under 🔑 Secrets as `YOUTUBE_API_KEY`, and run the cells. Cell "0. Load our toxicity model" loads DistilBERT v2 from Hugging Face (set `HF_MODEL`) or from Google Drive. The last cells open the full dashboard through a temporary public link.
 
+## Website (Hugging Face Spaces)
+
+`deploy/space/` holds the two files for a free Hugging Face Space (Docker): the Space clones this repository, installs it, and serves the dashboard. Set the secret `YOUTUBE_API_KEY` and the variable `TOXICITY_EN_MODEL` (the Hugging Face ID of DistilBERT v2) in the Space settings.
+
 ## Quick start (Windows)
 
 ```bat
