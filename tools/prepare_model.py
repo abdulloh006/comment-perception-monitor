@@ -48,19 +48,31 @@ def find_folder():
     return None
 
 
-def find_zip():
-    for root in search_roots()[:2]:  # Downloads and Desktop
-        for z in sorted(root.glob("*.zip"), key=lambda f: f.stat().st_mtime, reverse=True):
-            if "distilbert" not in z.name.lower():
-                continue
-            tmp = Path(tempfile.mkdtemp())
+def zip_candidates():
+    zips = []
+    for root in search_roots():
+        try:
+            folders = [root] + [d for d in root.iterdir() if d.is_dir() and not d.name.startswith((".", "$"))]
+        except OSError:
+            folders = [root]
+        for folder in folders:
             try:
-                zipfile.ZipFile(z).extractall(tmp)
-            except (zipfile.BadZipFile, OSError):
-                continue
-            for cfg in tmp.rglob("config.json"):
-                if is_model(cfg.parent):
-                    return cfg.parent, z
+                zips += [z for z in folder.glob("*.zip") if "distilbert" in z.name.lower()]
+            except OSError:
+                pass
+    return sorted(zips, key=lambda f: f.stat().st_mtime, reverse=True)
+
+
+def find_zip():
+    for z in zip_candidates():
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            zipfile.ZipFile(z).extractall(tmp)
+        except (zipfile.BadZipFile, OSError):
+            continue
+        for cfg in tmp.rglob("config.json"):
+            if is_model(cfg.parent):
+                return cfg.parent, z
     return None, None
 
 
@@ -81,7 +93,7 @@ def main():
             if src:
                 install(src, z)
             else:
-                print("Could not find the model in Downloads, on the Desktop or on E:.")
+                print("Could not find the model (folder or Drive .zip) in Downloads, on the Desktop or on E:.")
                 print("Drag the distilbert-v2 folder into this window and press Enter,")
                 print("or press Enter alone to skip (the app then uses the public Detoxify model).")
                 answer = input("Folder: ").strip().strip('"')
