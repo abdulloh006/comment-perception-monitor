@@ -83,7 +83,7 @@ The larger model trained on the same data was the **most** biased: more capacity
 
 ## Try it in Colab
 
-Click the **Open in Colab** badge, switch the runtime to a T4 GPU, add your YouTube API key under 🔑 Secrets as `YOUTUBE_API_KEY`, and run the cells. Cell "0. Load our toxicity model" loads DistilBERT v2 from Hugging Face (set `HF_MODEL`) or from Google Drive. The last cells open the full dashboard through a temporary public link.
+Click the **Open in Colab** badge, switch the runtime to a T4 GPU, add your YouTube API key under 🔑 Secrets as `YOUTUBE_API_KEY`, and run the cells. Cell "0. Load our toxicity model" loads DistilBERT v2 from Hugging Face (set `HF_MODEL`) or from Google Drive. To publish the model to Hugging Face, run [`notebooks/04_publish_to_hf.ipynb`](notebooks/04_publish_to_hf.ipynb) (needs a write token saved as the Colab secret `HF_TOKEN`). The last cells open the full dashboard through a temporary public link.
 
 ## Website (Hugging Face Spaces)
 
@@ -133,6 +133,7 @@ src/predict.py                  model loading, routing, thresholds and labeling
 src/explain.py                  Integrated Gradients word attributions
 notebooks/03_train_models.ipynb training and evaluation of DistilBERT v2 and RoBERTa
 notebooks/demo_colab.ipynb      run the whole tool in Colab
+notebooks/04_publish_to_hf.ipynb upload DistilBERT v2 to Hugging Face
 models/                         fine-tuned models (not in Git)
 tests/                          unit tests
 ```
