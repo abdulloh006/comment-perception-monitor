@@ -93,21 +93,14 @@ Click the **Open in Colab** badge, switch the runtime to a T4 GPU, add your YouT
 
 ```bat
 git clone https://github.com/abdulloh006/comment-perception-monitor.git
-cd comment-perception-monitor
-py -3.11 -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env
 ```
 
-Put your YouTube Data API v3 key into `.env`. Point the app at our model, either by copying the model folder to `models/toxicity-en/` or by setting its Hugging Face ID:
+1. Double-click **`setup.bat`** once. It installs everything (PyTorch with GPU support included), opens `.env` in Notepad for your YouTube Data API v3 key, and copies DistilBERT v2 into `models/toxicity-en/` when you drag the downloaded Drive folder (`MyDrive/comment-monitor/v2/distilbert-v2`) into its window.
+2. Double-click **`start_app.bat`** whenever you want the app. The dashboard opens in your browser.
 
-```bat
-set TOXICITY_EN_MODEL=<hf-username>/distilbert-v2-fair-toxicity
-streamlit run app/app.py
-```
+If `E:\envs\cpm` exists it is used as the Python environment, and model downloads go to `E:\hf-cache`; otherwise a `.venv` folder is created in the project.
 
-The first analysis downloads the models. To keep them off the C: drive, set `HF_HOME` first, e.g. `set HF_HOME=E:\hf-cache`.
+Manual alternative: `pip install -r requirements.txt`, then `streamlit run app/app.py`. Instead of a local model folder you can set `TOXICITY_EN_MODEL` to the model's Hugging Face ID.
 
 Run the tests (no API key or GPU needed): `pytest`
 
@@ -136,6 +129,8 @@ notebooks/demo_colab.ipynb      run the whole tool in Colab
 notebooks/04_publish_to_hf.ipynb upload DistilBERT v2 to Hugging Face
 models/                         fine-tuned models (not in Git)
 tests/                          unit tests
+tools/prepare_model.py          checks the local model and stores its threshold
+setup.bat, start_app.bat        one-time setup and one-click start on Windows
 ```
 
 ## Roadmap
