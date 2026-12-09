@@ -63,27 +63,9 @@ if errorlevel 1 (
 )
 
 REM ---- 5. Our model ---------------------------------------------------------
-if exist "models\toxicity-en\config.json" goto check_model
-echo.
-echo [5/5] DistilBERT v2 is not in models\toxicity-en yet.
-echo       Download the folder MyDrive\comment-monitor\v2\distilbert-v2 from Google Drive,
-echo       then drag that folder into this window and press Enter.
-echo       Press Enter without a folder to skip - the app then uses the public Detoxify model.
-set "SRC="
-set /p "SRC=Folder: "
-if not defined SRC goto skip_model
-set "SRC=%SRC:"=%"
-if not exist "%SRC%\config.json" (
-    echo [!] No config.json in "%SRC%". Run setup.bat again and drag the distilbert-v2 folder itself.
-    goto end
-)
-xcopy "%SRC%" "models\toxicity-en\" /E /I /Y /Q >nul
-:check_model
-echo [5/5] Checking the model ...
+echo [5/5] Setting up DistilBERT v2 ...
 "%PY%" tools\prepare_model.py
-goto done
-:skip_model
-echo [5/5] Skipped. Run setup.bat again later to add the model.
+if errorlevel 1 echo [!] The model step did not finish. Run setup.bat again.
 
 :done
 echo.
