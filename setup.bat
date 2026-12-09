@@ -29,10 +29,10 @@ REM Keep the large model downloads off the C: drive when E: exists
 if exist E:\ set "HF_HOME=E:\hf-cache"
 
 REM ---- 2. PyTorch with GPU support -----------------------------------------
-"%PY%" -c "import torch" 2>nul
+"%PY%" tools\check_torch.py 2>nul
 if errorlevel 1 (
     echo [2/5] Installing PyTorch with GPU support - this is a big download ...
-    "%PY%" -m pip install torch --index-url https://download.pytorch.org/whl/cu121
+    "%PY%" -m pip install --upgrade torch --index-url https://download.pytorch.org/whl/cu126
 ) else (
     echo [2/5] PyTorch already installed
 )

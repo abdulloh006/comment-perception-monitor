@@ -1,6 +1,6 @@
 google-api-python-client>=2.100
 pandas>=2.0
-torch>=2.1
+torch>=2.6
 transformers>=4.40
 sentencepiece>=0.2
 protobuf>=4.25
