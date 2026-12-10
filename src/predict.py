@@ -29,7 +29,7 @@ from src.preprocess import clean_text, detect_language
 ROOT = Path(__file__).resolve().parents[1]
 
 MODEL_CANDIDATES = {
-    ("toxicity", "en"): ["unitary/unbiased-toxic-roberta", "models/toxicity-en", "env:TOXICITY_EN_MODEL"],
+    ("toxicity", "en"): ["models/toxicity-en", "env:TOXICITY_EN_MODEL", "unitary/unbiased-toxic-roberta"],
     ("toxicity", "ko"): ["models/toxicity-ko"],
     ("sentiment", "en"): ["models/sentiment-en", "cardiffnlp/twitter-roberta-base-sentiment-latest"],
     ("sentiment", "ko"): ["models/sentiment-ko", "cardiffnlp/twitter-xlm-roberta-base-sentiment"],

@@ -212,6 +212,7 @@ with everything:
     if only_questions:
         view = view[view["is_question"]]
     columns = ["text", "likes", "replies", "published_at", "lang", "sentiment", "toxicity", "is_question"]
+    view = view.sort_values("toxicity", ascending=True, na_position="last")   # lowest toxicity first
     st.dataframe(view[columns], hide_index=True, width="stretch",
                  column_config={"toxicity": st.column_config.ProgressColumn(
                      "toxicity", min_value=0.0, max_value=1.0, format="%.2f")})
