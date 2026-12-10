@@ -21,7 +21,7 @@ from src.explain import explain, render_html  # noqa: E402
 from src.fetch.youtube import (  # noqa: E402
     extract_video_id, fetch_video_title, get_client, get_comments_from_url,
 )
-from src.predict import analyze, get_classifier, is_reference_model, resolve_model  # noqa: E402
+from src.predict import analyze, get_classifier  # noqa: E402
 
 st.set_page_config(page_title="Comment Perception Monitor", page_icon="💬", layout="wide")
 
@@ -70,24 +70,6 @@ with st.sidebar:
                           help=f"Default {tuned:.2f} was tuned on validation data for the toxicity model. "
                                "Lower catches more toxic comments but raises false alarms "
                                "(the precision–recall trade-off).")
-    with st.expander("Models in use", expanded=True):
-        for task in ("toxicity", "sentiment"):
-            for lang in ("en", "ko"):
-                name = resolve_model(task, lang)
-                if name is None:
-                    label = "not available yet"
-                elif is_reference_model(name):
-                    label = f"public reference model ({name})"
-                elif Path(name).is_dir():
-                    label = f"our model (models/{Path(name).name})"
-                else:
-                    label = f"our model ({name})"
-                st.caption(f"**{task} · {LANG_NAMES[lang]}**: {label}")
-        st.caption("Questions: rule-based")
-    toxicity_name = resolve_model("toxicity", "en")
-    if toxicity_name and is_reference_model(toxicity_name):
-        st.warning("English toxicity is using the public Detoxify model, not our DistilBERT v2. "
-                   "Put our model in models/toxicity-en or set TOXICITY_EN_MODEL.")
 
 # ------------------------------------------------------------------ input
 st.title("💬 Comment Perception Monitor")
